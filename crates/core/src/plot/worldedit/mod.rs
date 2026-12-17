@@ -804,16 +804,22 @@ pub type PatternParseResult<T> = std::result::Result<T, PatternParseError>;
 #[derive(Debug, Clone)]
 pub struct WorldEditPattern {
     pub parts: Vec<WorldEditPatternPart>,
+    pub wildcard: bool,
 }
 
 impl FromStr for WorldEditPattern {
     type Err = PatternParseError;
 
     fn from_str(pattern_str: &str) -> PatternParseResult<WorldEditPattern> {
-        let mut pattern = WorldEditPattern { parts: Vec::new() };
+        let mut pattern = WorldEditPattern {
+            parts: Vec::new(),
+            wildcard: false,
+        };
+
         for part in pattern_str.split(',') {
             static RE: LazyLock<Regex> = LazyLock::new(|| {
-                Regex::new(r"^(([0-9]+(\.[0-9]+)?)%)?(=)?([0-9]+|(minecraft:)?[a-zA-Z_]+)(:([0-9]+)|\[(([a-zA-Z_]+=[a-zA-Z0-9]+,?)+?)\])?((\|([^|]*?)){1,4})?$").unwrap()
+                //TODO: Check to see if this works
+                Regex::new(r"^(([0-9]+(\.[0-9]+)?)%)?(=)?([0-9]+|(minecraft:)?[a-zA-Z_]+|\*)(:([0-9]+)|\[(([a-zA-Z_]+=[a-zA-Z0-9]+,?)+?)\])?((\|([^|]*?)){1,4})?$").unwrap()
             });
 
             let pattern_match = RE
@@ -832,6 +838,11 @@ impl FromStr for WorldEditPattern {
                 let mut block_name = pattern_match.get(5).unwrap().as_str().to_string();
                 if !block_name.contains(':') {
                     block_name.insert_str(0, "minecraft:");
+                }
+
+                if block_name.contains("*") {
+                    pattern.wildcard = true;
+                    continue;
                 }
 
                 Block::from_name(&block_name)
@@ -857,6 +868,10 @@ impl FromStr for WorldEditPattern {
 
 impl WorldEditPattern {
     pub fn matches(&self, block: Block) -> bool {
+        if self.wildcard {
+            return true;
+        }
+
         let block_id = block.get_id();
         self.parts.iter().any(|part| part.block_id == block_id)
     }
